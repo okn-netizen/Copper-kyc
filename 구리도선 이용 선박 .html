@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>일반 구리 전동기 추진 시스템</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; background-color: #020617; color: white; display: flex; flex-direction: column; align-items: center; margin: 0; overflow: hidden; }
+        canvas { background: linear-gradient(to bottom, #0f172a 60%, #1e3a8a 60%, #172554 100%); border-bottom: 2px solid #94a3b8; }
+        .ui-panel { position: absolute; bottom: 20px; width: 90%; background: rgba(15, 23, 42, 0.9); padding: 20px; border-radius: 15px; border: 1px solid #334155; backdrop-filter: blur(10px); }
+        .data-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 15px; }
+        .card { background: #1e293b; padding: 10px; border-radius: 8px; text-align: center; border-top: 3px solid #b45309; }
+        .highlight { color: #fbbf24; font-weight: bold; }
+        input[type="range"] { width: 100%; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h2 style="margin-top: 10px;">⚙️ 일반 구리 전동기 추진(Conventional Electric) 시뮬레이션</h2>
+    <canvas id="copperCanvas"></canvas>
+    
+    <div class="ui-panel">
+        <div class="data-grid">
+            <div class="card">소모 전력: <span id="powerConsumption" class="highlight">0</span> kW</div>
+            <div class="card">도선 상태: <span id="wireStatus" class="highlight" style="color:#cd7f32">일반 구리(R>0)</span></div>
+            <div class="card">자기장 강도: <span id="magField" class="highlight">0</span> T <small>(불안정)</small></div>
+            <div class="card">회전 토크: <span id="torqueVal" class="highlight">0</span> N·m</div>
+            <div class="card">항해 속력: <span id="speedVal" class="highlight">0</span> knots</div>
+        </div>
+        <input type="range" id="throttle" min="0" max="100" value="40">
+        <p style="font-size: 13px; color: #94a3b8; margin-top: 10px; text-align: center;">
+            <b>비교 관찰:</b> 동일 전력원에서도 <span style="color:#cd7f32">구리 도선</span>은 저항으로 인해 자기장이 낮고 <span class="highlight">지지직</span>거리며 토크가 낮게 발생합니다.
+        </p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('copperCanvas');
+        const ctx = canvas.getContext('2d');
+        const throttle = document.getElementById('throttle');
+        const powerConsumption = document.getElementById('powerConsumption'); // 추가
+        const magField = document.getElementById('magField');
+        const torqueVal = document.getElementById('torqueVal');
+        const speedVal = document.getElementById('speedVal');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight * 0.75;
+
+        let angle = 0;
+        let waveOffset = 0;
+        let electricityFlow = 0;
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 소모 전력 계산 (슬라이더 값에 비례)
+            let currentPwr = (throttle.value * 12.5).toLocaleString();
+            powerConsumption.innerText = currentPwr;
+
+            let pwr = throttle.value * 0.0005;
+            angle += pwr;
+            waveOffset += throttle.value * 0.15; 
+            electricityFlow += 0.2; 
+            
+            let baseMag = throttle.value * 0.04;
+            let jitter = (Math.random() - 0.5) * 0.1;
+            magField.innerText = (throttle.value > 0) ? (baseMag + jitter).toFixed(2) : "0.00";
+            
+            torqueVal.innerText = (throttle.value * 45).toLocaleString();
+            speedVal.innerText = Math.floor(throttle.value * 0.25);
+
+            const cx = canvas.width / 2 + 100;
+            const cy = 320;
+            const px = cx - 450;
+
+            // 1. 파도
+            ctx.fillStyle = "#1d4ed8";
+            for(let j=0; j<2; j++) {
+                ctx.globalAlpha = 0.5 + (j*0.3);
+                ctx.beginPath();
+                for(let i=0; i<=canvas.width; i+=20) {
+                    let s = Math.sin((i + waveOffset * (j+1)) * 0.012) * 12;
+                    ctx.lineTo(i, canvas.height * 0.68 + s + (j*15));
+                }
+                ctx.lineTo(canvas.width, canvas.height); ctx.lineTo(0, canvas.height); ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            // 2. 선체
+            ctx.fillStyle = "#334155";
+            ctx.beginPath();
+            ctx.moveTo(cx - 550, cy + 150); ctx.lineTo(cx + 350, cy + 150);
+            ctx.lineTo(cx + 400, cy - 80); ctx.lineTo(cx - 600, cy - 80);
+            ctx.closePath(); ctx.fill();
+
+            // 3. 전력 공급원 및 구리 도선
+            ctx.fillStyle = "#475569"; ctx.fillRect(cx + 200, cy - 50, 80, 80);
+            ctx.font = "12px Arial"; ctx.fillStyle = "white"; ctx.fillText("POWER", cx + 220, cy - 60);
+
+            ctx.beginPath();
+            ctx.moveTo(cx + 200, cy - 10); ctx.lineTo(cx + 80, cy - 10);
+            ctx.strokeStyle = "#b45309"; ctx.lineWidth = 12;
+            ctx.stroke();
+
+            ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 4;
+            ctx.setLineDash([10, 20]); ctx.lineDashOffset = -electricityFlow * 20;
+            ctx.stroke(); ctx.setLineDash([]); 
+
+            // 4. 일반 전동기 & 자기장
+            ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 4;
+            ctx.strokeRect(cx - 80, cy - 70, 160, 140);
+            ctx.fillStyle = "rgba(180, 83, 9, 0.05)"; ctx.fillRect(cx - 80, cy - 70, 160, 140);
+            
+            if(throttle.value > 0) {
+                ctx.strokeStyle = `rgba(251, 191, 36, ${0.4 + Math.random() * 0.4})`;
+                ctx.lineWidth = 1.5;
+                for(let i=0; i<3; i++) {
+                    ctx.beginPath();
+                    let dx = (Math.random() - 0.5) * 8;
+                    let dy = (Math.random() - 0.5) * 8;
+                    ctx.ellipse(cx + dx, cy + dy, 90 + i*15, 45 + i*8, angle * 0.5, 0, Math.PI*2);
+                    ctx.stroke();
+                }
+            }
+
+            // 5. 동력 전달 축
+            ctx.beginPath();
+            ctx.moveTo(cx - 80, cy); ctx.lineTo(px, cy);
+            ctx.strokeStyle = "#475569"; ctx.lineWidth = 14; ctx.stroke();
+            
+            ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2; ctx.setLineDash([5, 15]);
+            ctx.lineDashOffset = -angle * 50; ctx.beginPath();
+            ctx.moveTo(cx - 80, cy - 4); ctx.lineTo(px, cy - 4); ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 6. 프로펠러
+            ctx.save();
+            ctx.translate(px, cy); ctx.rotate(angle * 6);
+            for(let i=0; i<4; i++) {
+                ctx.rotate(Math.PI/2);
+                ctx.fillStyle = "#cd7f32";
+                ctx.beginPath(); ctx.ellipse(0, 20, 12, 35, 0, 0, Math.PI*2); ctx.fill();
+            }
+            ctx.restore();
+
+            if(throttle.value > 0) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+                for(let i=0; i<throttle.value/8; i++) {
+                    ctx.beginPath(); 
+                    ctx.arc(px - 20 - Math.random()*80, cy + (Math.random()-0.5)*50, 2 + Math.random()*3, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
